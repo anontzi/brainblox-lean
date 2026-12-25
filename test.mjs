@@ -72,3 +72,7 @@ test('summary and the question for the AI', () => {
   assert.match(explainPrompt(res), /Lean 4 compiler errors[\s\S]*Bad\/A.lean:1/)
   assert.equal(explainPrompt({ projects: [{ errors: [] }] }), null)
 })
+
+test('skipped projects', () => {
+  assert.equal(summary({ projects: [{ kind: 'rust', path: 'tool', ok: false, skipped: true, errors: [], reason: 'skipped, Rust (rustup) is not installed' }] }), '– tool: skipped, Rust (rustup) is not installed')
+})

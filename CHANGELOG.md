@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-26
+
+- Missing Lean or Rust is no longer a dead end: `check.mjs` says which one a repo needs and installs it with the official installer (elan, rustup) when asked (`--install`, or `y` in the game). What still cannot be installed is skipped and shown as skipped.
+- Builds may run 90 minutes by default (`CHECK_TIMEOUT_MIN` changes it), so big repos like lean-svm finish.
+- A clear message when the Lean version a repo asks for cannot be downloaded.
+
 ## 2026-12-25
 
 - `check.mjs`: give a GitHub link and your computer clones it and checks every Lean (`lake build`) and Rust (`cargo check`) project in it, with errors by file and line. The Brainblox CHECK terminal uses it, and the local AI explains the errors.

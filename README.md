@@ -12,17 +12,23 @@ It is the engine behind the CHECK terminal in the Brainblox bunker, and it also 
    (the web version cannot run Lean or cargo on your computer, so the terminal there only shows how to get this one).
 2. Walk into the bunker and press E at the CHECK terminal.
 3. Type `check https://github.com/owner/repo` and answer `y`.
-4. The repo is cloned, every Lean and Rust project in it is found (up to 3 folders down) and checked. You get one line per
-   project, the first errors with file and line, and the AI's explanation.
+4. The repo is cloned, every Lean and Rust project in it is found (up to 3 folders down) and checked, with a progress bar
+   while Lean builds. You get one line per project, the first errors with file and line, and the AI's explanation.
+5. No Lean or Rust on your computer yet? The terminal says which one the repo needs and offers to install it with the
+   official installer (elan for Lean, rustup for Rust, into your home folder, no password). Answer `y` and it installs and
+   goes on with the check. Anything that still cannot be installed is skipped and shown as skipped.
 
 ## On its own
 
 ```
 node check.mjs https://github.com/owner/repo
+node check.mjs https://github.com/owner/repo --install    # install Lean (elan) / Rust (rustup) first if missing
 VERBOSE=1 node check.mjs https://github.com/owner/repo     # also print the build output
+CHECK_TIMEOUT_MIN=180 node check.mjs …                      # builds stop after 90 minutes unless you change it
 ```
 
-The exit code is 0 when every project passes.
+The exit code is 0 when every project passes. A big repo takes a while the first time: for example toly's
+[lean-svm](https://github.com/aeyakovenko/lean-svm) has close to 2,000 build steps.
 
 ## What a result means
 
@@ -32,6 +38,7 @@ The exit code is 0 when every project passes.
 | `⚠ proofs: builds, but 2 proofs are left as sorry` | It builds, but some proofs are not done. |
 | `✓ tool: compiles (Rust)` | `cargo check` passed. |
 | `✗ proofs: 3 errors` | The errors follow, with file, line and Lean's own message. |
+| `– tool: skipped, Rust (rustup) is not installed` | That project was not checked because its tool is missing. |
 
 Pass or fail comes from Lean and cargo, never from the AI. The AI only explains the errors, and as a small model it can
 be wrong.
@@ -39,9 +46,9 @@ be wrong.
 ## Needs
 
 - Node.js 20+ and git
-- Lean through [elan](https://lean-lang.org/install) for Lean projects. The first time a project asks for a Lean version
+- Lean through [elan](https://lean-lang.org/install) for Lean projects (the tool offers to install it). The first time a project asks for a Lean version
   you don't have, elan downloads it (internet). Projects that use Mathlib also fetch its build cache, about 5 GB the first time.
-- [Rust](https://rustup.rs) for Rust projects
+- [Rust](https://rustup.rs) for Rust projects (the tool offers to install it)
 
 ## Safety
 
