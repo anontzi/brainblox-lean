@@ -1,0 +1,9 @@
+[package]
+name = "bbx-check"
+version = "0.1.0"
+edition = "2021"
+description = "Offline checks for Brainblox bind memos, reward splits and snapshot timing"
+license = "Apache-2.0"
+
+[dependencies]
+bs58 = "0.5"
