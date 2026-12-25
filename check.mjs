@@ -155,12 +155,12 @@ export async function checkRepo(link, onEvent = () => {}, { skipMissing = false 
   const base = join(tmpdir(), 'brainblox-check'); mkdirSync(base, { recursive: true })
   const dir = join(base, `${gh.owner}-${gh.repo}-${Date.now()}`)
   try {
-    onEvent({ t: 'step', text: `Cloning ${gh.owner}/${gh.repo} (needs the internet for a moment)` })
+    onEvent({ t: 'step', text: `Downloading everything this check needs for ${gh.owner}/${gh.repo}. Keep the internet on until it says you can turn it off.` })
+    onEvent({ t: 'out', line: `cloning ${gh.owner}/${gh.repo}` })
     const args = ['clone', '--depth', '1', '--quiet', ...(gh.branch ? ['--branch', gh.branch] : []), gh.url, dir]
     const c = await run('git', args, base, l => onEvent({ t: 'out', line: l }), CLONE_MS)
     if (c.code === 'missing') return { ok: false, reason: 'git is not installed. On a Mac: xcode-select --install' }
     if (c.code !== 0) return { ok: false, reason: c.lines.some(l => /resolve host|unable to access|Could not resolve|timed out/i.test(l)) ? 'Could not reach GitHub. Turn the internet on for the clone, then run check again.' : 'Could not clone it. Is the repo public and the link right?' }
-    onEvent({ t: 'step', text: 'Cloned.' })
     const found = findProjects(dir)
     if (!found.length) return { ok: false, reason: 'No Lean (lakefile) or Rust (Cargo.toml) project in this repo.' }
     const missing = await missingTools(found.map(p => p.kind))
@@ -172,17 +172,17 @@ export async function checkRepo(link, onEvent = () => {}, { skipMissing = false 
       if (missing.includes(p.kind)) continue
       if (p.kind === 'lean') {
         const v = existsSync(join(p.dir, 'lean-toolchain')) ? readFileSync(join(p.dir, 'lean-toolchain'), 'utf8').trim() : ''
-        onEvent({ t: 'step', text: `Getting ${v || 'Lean'} for ${relative(dir, p.dir) || gh.repo} (downloads only the first time)` })
+        out(`getting ${v || 'Lean'} for ${relative(dir, p.dir) || gh.repo} (only the first time)`)
         await run('lake', ['--version'], p.dir, out, BUILD_MS)
         const manifest = existsSync(join(p.dir, 'lake-manifest.json')) ? readFileSync(join(p.dir, 'lake-manifest.json'), 'utf8') : ''
-        if (/"packages":\s*\[\s*\{/.test(manifest)) { onEvent({ t: 'step', text: 'Getting the Lean packages it depends on' }); await run('lake', ['resolve-deps'], p.dir, out, BUILD_MS) }
-        if (/"name":\s*"mathlib"/.test(manifest)) { onEvent({ t: 'step', text: 'Getting Mathlib and its build cache (about 5 GB the first time)' }); await run('lake', ['exe', 'cache', 'get'], p.dir, out, BUILD_MS) }
+        if (/"packages":\s*\[\s*\{/.test(manifest)) { out('getting the Lean packages it depends on'); await run('lake', ['resolve-deps'], p.dir, out, BUILD_MS) }
+        if (/"name":\s*"mathlib"/.test(manifest)) { out('getting Mathlib and its build cache (about 5 GB the first time)'); await run('lake', ['exe', 'cache', 'get'], p.dir, out, BUILD_MS) }
       } else if (!isSolanaProgram(p.dir)) {
-        onEvent({ t: 'step', text: `Getting the Rust crates for ${relative(dir, p.dir) || gh.repo}` })
+        out(`getting the Rust crates for ${relative(dir, p.dir) || gh.repo}`)
         await run('cargo', ['fetch'], p.dir, out, BUILD_MS)
       }
     }
-    onEvent({ t: 'step', text: 'Everything is downloaded. You can turn the internet off now; the check runs offline.' })
+    onEvent({ t: 'step', text: 'All downloaded. You can turn the internet off now: the check runs offline from here.' })
     const projects = []
     for (const p of found) {
       const path = relative(dir, p.dir) || gh.repo
