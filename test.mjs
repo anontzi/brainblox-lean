@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { parseGithub, parseErrors, sorryWarnings, findProjects, leanStats, summary, explainPrompt } from './check.mjs'
+import { parseGithub, parseErrors, sorryWarnings, findProjects, leanStats, summary, explainPrompt, failedJobs, isSolanaProgram, rustTooOld } from './check.mjs'
 
 const LEAN = `✖ [2/4] Building Bad.A
 trace: .> LEAN_PATH=././.lake/build/lib lean ././././Bad/A.lean
@@ -75,4 +75,23 @@ test('summary and the question for the AI', () => {
 
 test('skipped projects', () => {
   assert.equal(summary({ projects: [{ kind: 'rust', path: 'tool', ok: false, skipped: true, errors: [], reason: 'skipped, Rust (rustup) is not installed' }] }), '– tool: skipped, Rust (rustup) is not installed')
+})
+
+test('failed lake jobs without a file:line error', () => {
+  const lines = ['✔ [2089/2092] Built LeanSVM.Main:c.o (2.1s)', '✖ [2091/2092] Linking lean-svm', 'trace: .> leanc -o lean-svm …', 'ld: library not found for -lSystem', 'clang: error: linker command failed with exit code 1', 'error: Lean exited with code 1', 'Some required builds logged failures:']
+  const j = failedJobs(lines)
+  assert.equal(j.length, 1)
+  assert.equal(j[0].file, 'Linking lean-svm')
+  assert.match(j[0].msg, /library not found/)
+  assert.doesNotMatch(j[0].msg, /trace:/)
+})
+
+test('Solana programs and old Rust', () => {
+  const d = mkdtempSync(join(tmpdir(), 'bbx-')); mkdirSync(join(d, 'src'))
+  writeFileSync(join(d, 'Cargo.toml'), '[package]\nname="c"\n[lib]\ncrate-type = ["cdylib"]'); writeFileSync(join(d, 'src/lib.rs'), '#![no_std]\n')
+  assert.equal(isSolanaProgram(d), true)
+  writeFileSync(join(d, 'src/lib.rs'), 'fn main() {}\n')
+  assert.equal(isSolanaProgram(d), false)
+  assert.equal(rustTooOld(['error: rustc 1.91.1 is not supported by the following packages:', '  foo@2.0 requires rustc 1.92']), true)
+  assert.equal(rustTooOld(['error[E0308]: mismatched types']), false)
 })

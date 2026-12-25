@@ -2,6 +2,9 @@
 
 ## 2026-12-26
 
+- A Lean build that fails without a `file:line` error now shows the job that failed and its output.
+- Solana on-chain programs (`no_std`) are built with `cargo build-sbf` when the Solana CLI is there, and shown as skipped when it is not, instead of failing `cargo check`.
+- A dependency that needs a newer Rust is reported as such, with `rustup update` offered (`--install` in the CLI).
 - Missing Lean or Rust is no longer a dead end: `check.mjs` says which one a repo needs and installs it with the official installer (elan, rustup) when asked (`--install`, or `y` in the game). What still cannot be installed is skipped and shown as skipped.
 - Builds may run 90 minutes by default (`CHECK_TIMEOUT_MIN` changes it), so big repos like lean-svm finish.
 - A clear message when the Lean version a repo asks for cannot be downloaded.

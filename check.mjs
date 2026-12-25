@@ -51,6 +51,12 @@ export async function missingTools(kinds) {
 }
 /** Installs Lean (elan) or Rust (rustup) with their official installers. Needs the internet. Resolves true when it worked. */
 export async function installTool(kind, onEvent = () => {}) {
+  if (kind === 'rust-update') {
+    onEvent({ t: 'step', text: 'Updating Rust (rustup update stable, needs the internet)' })
+    const u = await run('rustup', ['update', 'stable'], HOME, l => onEvent({ t: 'out', line: l }), 15 * 60e3)
+    onEvent({ t: 'step', text: u.code === 0 ? 'Rust is up to date.' : 'Could not update Rust. Run rustup update in a terminal.' })
+    return u.code === 0
+  }
   const t = INSTALL[kind]; if (!t) return false
   onEvent({ t: 'step', text: `Installing ${t.name} into your home folder (needs the internet, about a minute)` })
   const r = await run('sh', ['-c', `curl -sSfL ${t.url} | sh -s -- ${t.args.join(' ')}`], HOME, l => onEvent({ t: 'out', line: l }), 10 * 60e3)
@@ -125,6 +131,18 @@ export function parseErrors(kind, lines) {
   const seen = new Set()
   return errs.filter(e => { const k = `${e.file}:${e.line}:${e.msg}`; if (seen.has(k)) return false; seen.add(k); return true })
 }
+/** Lake marks a failed job with `✖ [n/m] Building Module`; the lines after it (until the next job) say why. */
+export function failedJobs(lines) {
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(/^\s*✖\s*\[\d+\/\d+\]\s*(.+?)(?:\s*\([\d.]+m?s\))?$/)
+    if (!m) continue
+    const why = []
+    for (let j = i + 1; j < lines.length && why.length < 12 && !/^\s*[✔✖⚠]\s*\[|^Some required builds/.test(lines[j]); j++) if (!/^trace:/.test(lines[j].trim())) why.push(lines[j])
+    out.push({ file: m[1].trim(), line: 0, msg: why.join('\n').trim() || 'failed (no message)' })
+  }
+  return out
+}
 export const sorryWarnings = lines => lines.filter(l => /declaration uses 'sorry'/.test(l)).length
 
 /**
@@ -155,7 +173,8 @@ export async function checkRepo(link, onEvent = () => {}, { skipMissing = false 
       if (missing.includes(p.kind)) { projects.push({ kind: p.kind, path, ok: false, skipped: true, errors: [], reason: `skipped, ${INSTALL[p.kind].name} is not installed`, ...(p.kind === 'lean' ? leanStats(p.dir) : {}) }); continue }
       projects.push(p.kind === 'lean' ? await checkLean(p.dir, path, onEvent) : await checkRust(p.dir, path, onEvent))
     }
-    return { ok: projects.every(p => p.ok), repo: `${gh.owner}/${gh.repo}`, projects }
+    const fixes = [...new Set(projects.map(p => p.fix).filter(Boolean))]
+    return { ok: projects.some(p => !p.skipped) && projects.every(p => p.ok || p.skipped), repo: `${gh.owner}/${gh.repo}`, projects, ...(fixes.length ? { fixes } : {}) }
   } finally { try { rmSync(dir, { recursive: true, force: true }) } catch {} }
 }
 
@@ -174,15 +193,33 @@ async function checkLean(dir, path, onEvent) {
   const errors = parseErrors('lean', r.lines)
   stats.sorry = sorryWarnings(r.lines) || stats.sorry
   const ok = r.code === 0 && !errors.length
+  if (!ok && !errors.length) errors.push(...failedJobs(r.lines))
   if (!ok && !errors.length && r.lines.some(l => /error during download/.test(l))) return { kind: 'lean', path, ok: false, errors, ...stats, reason: 'Could not download the Lean version this repo asks for. That needs the internet the first time.' }
   return { kind: 'lean', path, ok, errors, ...stats, reason: ok ? null : errors.length ? null : (r.lines.filter(l => /error/i.test(l)).slice(-3).join('\n') || `lake build stopped (code ${r.code})`) }
 }
 
+/** A Solana on-chain program (no_std, built with cargo build-sbf), not a crate cargo check can build for this computer. */
+export function isSolanaProgram(dir) {
+  const toml = existsSync(join(dir, 'Cargo.toml')) ? readFileSync(join(dir, 'Cargo.toml'), 'utf8') : ''
+  const lib = existsSync(join(dir, 'src', 'lib.rs')) ? readFileSync(join(dir, 'src', 'lib.rs'), 'utf8') : ''
+  return /solana-program|pinocchio|solana_program|\[package\.metadata\.solana\]|anchor-lang/.test(toml) || (/#!\[no_std\]/.test(lib) && /cdylib/.test(toml))
+}
+/** cargo says a dependency needs a newer Rust. */
+export const rustTooOld = lines => lines.some(l => /rustc [\d.]+ is not supported by the following packages|requires rustc [\d.]+ or newer|package `[^`]+` cannot be built because it requires rustc/.test(l))
+
 async function checkRust(dir, path, onEvent) {
+  if (isSolanaProgram(dir)) {
+    if ((await run('cargo', ['build-sbf', '--version'], dir, null, 30e3)).code !== 0) return { kind: 'rust', path, ok: false, skipped: true, errors: [], reason: 'skipped, a Solana program: it builds with cargo build-sbf (Solana CLI), which is not on this computer' }
+    onEvent({ t: 'step', text: `cargo build-sbf in ${path} (Solana program)` })
+    const b = await run('cargo', ['build-sbf'], dir, l => onEvent({ t: 'out', line: l }), BUILD_MS)
+    const errors = parseErrors('rust', b.lines)
+    return { kind: 'rust', path, ok: b.code === 0, errors, reason: b.code === 0 || errors.length ? null : (b.lines.slice(-3).join('\n') || `cargo build-sbf stopped (code ${b.code})`) }
+  }
   onEvent({ t: 'step', text: `cargo check in ${path}` })
   const r = await run('cargo', ['check', '--all-targets', '--color', 'never'], dir, l => onEvent({ t: 'out', line: l }), BUILD_MS)
   if (r.code === 'missing') return { kind: 'rust', path, ok: false, reason: 'Rust is not installed. Install it: https://rustup.rs', errors: [] }
   if (r.code === 'timeout') return { kind: 'rust', path, ok: false, reason: `The check took longer than ${BUILD_MS / 60e3} minutes and was stopped.`, errors: [] }
+  if (r.code !== 0 && rustTooOld(r.lines)) return { kind: 'rust', path, ok: false, errors: [], fix: 'rust-update', reason: 'needs a newer Rust than this computer has (update: rustup update)' }
   const errors = parseErrors('rust', r.lines), ok = r.code === 0
   return { kind: 'rust', path, ok, errors, reason: ok || errors.length ? null : (r.lines.slice(-3).join('\n') || `cargo check stopped (code ${r.code})`) }
 }
@@ -221,7 +258,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const k of res.missing) await installTool(k, show)
     res = await checkRepo(link, show, { skipMissing: true })
   }
+  if (res.fixes?.length) {
+    if (!install) console.log(`\nSome projects need a newer Rust. Run again with --install to update it (rustup update).`)
+    else { for (const f of res.fixes) await installTool(f, show); res = await checkRepo(link, show, { skipMissing: true }) }
+  }
   console.log('\n' + summary(res))
-  for (const p of res.projects || []) for (const e of p.errors.slice(0, 5)) console.log(`\n  ${p.path}/${e.file}:${e.line}\n  ${e.msg.split('\n').join('\n  ')}`)
+  for (const p of res.projects || []) for (const e of p.errors.slice(0, 5)) console.log(`\n  ${e.line ? `${p.path}/${e.file}:${e.line}` : `${p.path}: ${e.file}`}\n  ${e.msg.split('\n').join('\n  ')}`)
   process.exit(res.ok ? 0 : 1)
 }

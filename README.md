@@ -39,6 +39,11 @@ The exit code is 0 when every project passes. A big repo takes a while the first
 | `✓ tool: compiles (Rust)` | `cargo check` passed. |
 | `✗ proofs: 3 errors` | The errors follow, with file, line and Lean's own message. |
 | `– tool: skipped, Rust (rustup) is not installed` | That project was not checked because its tool is missing. |
+| `– program: skipped, a Solana program` | An on-chain program (`no_std`): it builds with `cargo build-sbf` from the Solana CLI, which is used when installed. |
+| `✗ tool: needs a newer Rust` | A dependency needs a newer Rust; the game offers `rustup update`, the CLI does it with `--install`. |
+
+When Lean fails without a `file:line` error (for example while linking a program), the job that failed and its output
+are shown instead, so the cause is visible.
 
 Pass or fail comes from Lean and cargo, never from the AI. The AI only explains the errors, and as a small model it can
 be wrong.
