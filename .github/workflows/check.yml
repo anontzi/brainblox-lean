@@ -6,8 +6,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: leanprover/lean-action@v1
+        with:
+          lake-package-directory: examples/brainblox-rewards
   rust:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: cargo test --manifest-path checker/Cargo.toml
+      - run: cargo test --manifest-path examples/brainblox-rewards/checker/Cargo.toml
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node --test test.mjs

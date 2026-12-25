@@ -1,55 +1,75 @@
 # brainblox-lean
 
-Proofs and an offline checker for the rules behind [Brainblox](https://github.com/anontzi/brainblox) rewards.
-The Lean 4 files prove the rules hold for every input, not only the cases we tested. The Rust tool runs the
-same rules on your machine, with no network.
+Give it a GitHub link, and your own computer checks the code: every Lean 4 proof is checked by Lean itself, every Rust
+project by `cargo check`. Then the small AI that runs in [Brainblox](https://github.com/anontzi/brainblox) explains
+the errors in plain words. Only the clone needs the internet; the checking and the AI run offline.
 
-## What is proved
+It is the engine behind the CHECK terminal in the Brainblox bunker, and it also runs on its own.
 
-| File | Rule in the game | Theorem |
-|---|---|---|
-| `Brainblox/Snapshot.lean` | `rewards.mjs snapshot --once` runs every hour and, if the 4-hour slot has no snapshot yet, takes one with chance 1 / (runs left in the slot). | `take_chance`: every run of a `k`-run slot takes the snapshot with chance exactly `1/k`, so no hour is favoured. |
-| `Brainblox/Split.lean` | A fill splits the pool by score: `pool * score / total`. | `payout_le_pool`: with payouts rounded down to lamports, the payouts together never exceed the pool. |
-| `Brainblox/Bind.lean` | The game writes `brainblox bind \| wallet <address> \| ML-DSA-44` (`bindText` in `rewards.js`) and the reader takes the first word after the fixed start (`parseBind`). | `parse_bind`: reading back a written memo gives the same address, for any address without spaces. |
+## In the game
 
-The proofs use plain Lean 4 (no Mathlib), so they build in seconds.
+1. Run Brainblox on your computer: `curl -fsSL https://brainblox.world/play.sh | bash`
+   (the web version cannot run Lean or cargo on your computer, so the terminal there only shows how to get this one).
+2. Walk into the bunker and press E at the CHECK terminal.
+3. Type `check https://github.com/owner/repo` and answer `y`.
+4. The repo is cloned, every Lean and Rust project in it is found (up to 3 folders down) and checked. You get one line per
+   project, the first errors with file and line, and the AI's explanation.
 
-```
-lake build
-```
-
-`Build completed successfully` means every theorem checked. There is no `sorry` in the code.
-
-## Offline checker
+## On its own
 
 ```
-cd checker
-cargo build --release
-./target/release/bbx-check memo "brainblox bind | wallet AvXkkxsFTniRzcDkRGi7jbmyqncrwbFuY3LdDSCb6n6n | ML-DSA-44"
-./target/release/bbx-check bind <wallet>
-./target/release/bbx-check split 1000000000 3 3 4
-./target/release/bbx-check snapshot 4 100000
+node check.mjs https://github.com/owner/repo
+VERBOSE=1 node check.mjs https://github.com/owner/repo     # also print the build output
 ```
 
-- `memo` reads a bind memo and checks the wallet is a 32-byte base58 Solana address.
-- `bind` prints the memo the game writes for a wallet.
-- `split` gives each score its lamports, rounded down, and shows what is left in the pool.
-- `snapshot` simulates the hourly rule and prints how often each run took the snapshot next to the 1/k from the proof.
+The exit code is 0 when every project passes.
 
-`cargo test` runs the same checks as tests, including the real bind memo of wallet `AvXkk…` from
-Edgenet tx [`46406c62…`](https://explorer.solana.com/tx/46406c6219947e82843ee24a992411d2474f985733b503f1ea3aa5691f82f8d0?cluster=edgenet).
+## What a result means
 
-## Notes
+| Line | Meaning |
+|---|---|
+| `✓ proofs: every proof checked by Lean (12 theorems)` | `lake build` passed with no `sorry`: Lean accepted every proof. |
+| `⚠ proofs: builds, but 2 proofs are left as sorry` | It builds, but some proofs are not done. |
+| `✓ tool: compiles (Rust)` | `cargo check` passed. |
+| `✗ proofs: 3 errors` | The errors follow, with file, line and Lean's own message. |
 
-- The models are written in Lean next to the JavaScript, not extracted from it. Each file says which function it
-  follows, so a change in `rewards.js` or `rewards.mjs` should come with a change here.
-- Writing `Split.lean` showed that `rewards.mjs` rounded each reward to 9 decimals, so summed rewards could go over the
-  pool by less than one lamport per player. It now rounds down to whole lamports, as in the proof.
-- Not covered yet: the ML-DSA-44 signature itself, the XP totals read from memos, and the square-root score.
+Pass or fail comes from Lean and cargo, never from the AI. The AI only explains the errors, and as a small model it can
+be wrong.
 
-## Toolchain
+## Needs
 
-Lean `v4.15.0` (see `lean-toolchain`), Rust stable. CI runs both on every push.
+- Node.js 20+ and git
+- Lean through [elan](https://lean-lang.org/install) for Lean projects. The first time a project asks for a Lean version
+  you don't have, elan downloads it (internet). Projects that use Mathlib also fetch its build cache, about 5 GB the first time.
+- [Rust](https://rustup.rs) for Rust projects
+
+## Safety
+
+Building a project runs its own build steps (`lakefile.lean`, `build.rs`, macros) on your computer, so only check repos
+you trust; the game asks before every check. Only `github.com` links are accepted, git runs with no shell, the clone goes
+to a temporary folder and is deleted afterwards, and in the game only pages from your own computer can start a check.
+
+## Example: the Brainblox rewards rules
+
+`examples/brainblox-rewards` is a real project to try it on, `check https://github.com/anontzi/brainblox-lean`:
+
+| File | Theorem |
+|---|---|
+| `Brainblox/Snapshot.lean` | `take_chance`: each hour of a 4-hour slot takes the rewards snapshot with chance exactly 1/4. |
+| `Brainblox/Split.lean` | `payout_le_pool`: payouts rounded down to lamports never add up to more than the pool. |
+| `Brainblox/Bind.lean` | `parse_bind`: the bind memo the game writes reads back as the same wallet. |
+
+Next to it, `checker/` is `bbx-check`, a small Rust tool for the same rules (`memo`, `bind`, `split`, `snapshot`).
+Writing `Split.lean` found that `rewards.mjs` rounded rewards to 9 decimals, which could go over the pool by less than
+one lamport per player; it now rounds down, as proved.
+
+## Tests
+
+```
+node --test test.mjs
+```
+
+Parsing is tested on real Lean 4.15 and cargo output. CI also builds the example and runs its Rust tests.
 
 ## License
 
