@@ -160,12 +160,29 @@ export async function checkRepo(link, onEvent = () => {}, { skipMissing = false 
     const c = await run('git', args, base, l => onEvent({ t: 'out', line: l }), CLONE_MS)
     if (c.code === 'missing') return { ok: false, reason: 'git is not installed. On a Mac: xcode-select --install' }
     if (c.code !== 0) return { ok: false, reason: c.lines.some(l => /resolve host|unable to access|Could not resolve|timed out/i.test(l)) ? 'Could not reach GitHub. Turn the internet on for the clone, then run check again.' : 'Could not clone it. Is the repo public and the link right?' }
-    onEvent({ t: 'step', text: 'Cloned. You can turn the internet off now.' })
+    onEvent({ t: 'step', text: 'Cloned.' })
     const found = findProjects(dir)
     if (!found.length) return { ok: false, reason: 'No Lean (lakefile) or Rust (Cargo.toml) project in this repo.' }
     const missing = await missingTools(found.map(p => p.kind))
     if (missing.length && !skipMissing) return { ok: false, missing, repo: `${gh.owner}/${gh.repo}`, reason: `This repo needs ${missing.map(k => INSTALL[k].name).join(' and ')}, which ${missing.length > 1 ? 'are' : 'is'} not on this computer yet.` }
-    for (const p of found) if (p.kind === 'lean') { const v = existsSync(join(p.dir, 'lean-toolchain')) ? readFileSync(join(p.dir, 'lean-toolchain'), 'utf8').trim() : ''; if (v) onEvent({ t: 'step', text: `It asks for ${v}; elan downloads that version the first time (internet)` }) }
+    // Everything that needs the internet happens here, before any checking: the Lean version a project asks for,
+    // Mathlib's cache, and Rust crates. Only then does it say the internet can go off.
+    const out = l => onEvent({ t: 'out', line: l })
+    for (const p of found) {
+      if (missing.includes(p.kind)) continue
+      if (p.kind === 'lean') {
+        const v = existsSync(join(p.dir, 'lean-toolchain')) ? readFileSync(join(p.dir, 'lean-toolchain'), 'utf8').trim() : ''
+        onEvent({ t: 'step', text: `Getting ${v || 'Lean'} for ${relative(dir, p.dir) || gh.repo} (downloads only the first time)` })
+        await run('lake', ['--version'], p.dir, out, BUILD_MS)
+        const manifest = existsSync(join(p.dir, 'lake-manifest.json')) ? readFileSync(join(p.dir, 'lake-manifest.json'), 'utf8') : ''
+        if (/"packages":\s*\[\s*\{/.test(manifest)) { onEvent({ t: 'step', text: 'Getting the Lean packages it depends on' }); await run('lake', ['resolve-deps'], p.dir, out, BUILD_MS) }
+        if (/"name":\s*"mathlib"/.test(manifest)) { onEvent({ t: 'step', text: 'Getting Mathlib and its build cache (about 5 GB the first time)' }); await run('lake', ['exe', 'cache', 'get'], p.dir, out, BUILD_MS) }
+      } else if (!isSolanaProgram(p.dir)) {
+        onEvent({ t: 'step', text: `Getting the Rust crates for ${relative(dir, p.dir) || gh.repo}` })
+        await run('cargo', ['fetch'], p.dir, out, BUILD_MS)
+      }
+    }
+    onEvent({ t: 'step', text: 'Everything is downloaded. You can turn the internet off now; the check runs offline.' })
     const projects = []
     for (const p of found) {
       const path = relative(dir, p.dir) || gh.repo
@@ -180,12 +197,6 @@ export async function checkRepo(link, onEvent = () => {}, { skipMissing = false 
 
 async function checkLean(dir, path, onEvent) {
   const stats = leanStats(dir), out = l => onEvent({ t: 'out', line: l })
-  const manifest = existsSync(join(dir, 'lake-manifest.json')) ? readFileSync(join(dir, 'lake-manifest.json'), 'utf8') : ''
-  if (/"name":\s*"mathlib"/.test(manifest)) {
-    onEvent({ t: 'step', text: 'Uses Mathlib: getting its build cache (about 5 GB the first time, needs the internet)' })
-    const g = await run('lake', ['exe', 'cache', 'get'], dir, out, BUILD_MS)
-    if (g.code === 'missing') return { kind: 'lean', path, ok: false, reason: 'Lean is not installed. Install elan: https://lean-lang.org/install', errors: [], ...stats }
-  }
   onEvent({ t: 'step', text: `lake build in ${path}` })
   const r = await run('lake', ['build'], dir, out, BUILD_MS)
   if (r.code === 'missing') return { kind: 'lean', path, ok: false, reason: 'Lean is not installed. Install elan: https://lean-lang.org/install', errors: [], ...stats }
@@ -216,7 +227,7 @@ async function checkRust(dir, path, onEvent) {
     return { kind: 'rust', path, ok: b.code === 0, errors, reason: b.code === 0 || errors.length ? null : (b.lines.slice(-3).join('\n') || `cargo build-sbf stopped (code ${b.code})`) }
   }
   onEvent({ t: 'step', text: `cargo check in ${path}` })
-  const r = await run('cargo', ['check', '--all-targets', '--color', 'never'], dir, l => onEvent({ t: 'out', line: l }), BUILD_MS)
+  const r = await run('cargo', ['check', '--all-targets', '--color', 'never', '--offline'], dir, l => onEvent({ t: 'out', line: l }), BUILD_MS)
   if (r.code === 'missing') return { kind: 'rust', path, ok: false, reason: 'Rust is not installed. Install it: https://rustup.rs', errors: [] }
   if (r.code === 'timeout') return { kind: 'rust', path, ok: false, reason: `The check took longer than ${BUILD_MS / 60e3} minutes and was stopped.`, errors: [] }
   if (r.code !== 0 && rustTooOld(r.lines)) return { kind: 'rust', path, ok: false, errors: [], fix: 'rust-update', reason: 'needs a newer Rust than this computer has (update: rustup update)' }

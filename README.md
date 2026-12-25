@@ -2,7 +2,7 @@
 
 Give it a GitHub link, and your own computer checks the code: every Lean 4 proof is checked by Lean itself, every Rust
 project by `cargo check`. Then the small AI that runs in [Brainblox](https://github.com/anontzi/brainblox) explains
-the errors in plain words. Only the clone needs the internet; the checking and the AI run offline.
+the errors in plain words. Only the downloads need the internet: the clone, and the first time a repo needs them, its Lean version, Lean packages and Rust crates. They all happen first, then the tool says the internet can go off, and the checking and the AI run offline.
 
 It is the engine behind the CHECK terminal in the Brainblox bunker, and it also runs on its own.
 
