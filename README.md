@@ -43,8 +43,8 @@ Edgenet tx [`46406c62…`](https://explorer.solana.com/tx/46406c6219947e82843ee2
 
 - The models are written in Lean next to the JavaScript, not extracted from it. Each file says which function it
   follows, so a change in `rewards.js` or `rewards.mjs` should come with a change here.
-- `rewards.mjs` currently rounds each reward to 9 decimals instead of down, so summed rewards can go over the pool by
-  less than one lamport per player. Rounding down, as in `Split.lean`, closes that gap.
+- Writing `Split.lean` showed that `rewards.mjs` rounded each reward to 9 decimals, so summed rewards could go over the
+  pool by less than one lamport per player. It now rounds down to whole lamports, as in the proof.
 - Not covered yet: the ML-DSA-44 signature itself, the XP totals read from memos, and the square-root score.
 
 ## Toolchain
