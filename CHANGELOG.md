@@ -2,7 +2,8 @@
 
 ## 2026-12-26
 
-- Everything that needs the internet now happens first, under one "keep the internet on" step: the clone, the Lean version (`lake --version`), Lean packages (`lake resolve-deps`), Mathlib's cache and Rust crates (`cargo fetch`). Only after that does it say the internet can go off, and `cargo check` runs `--offline`.
+- Docs: say plainly that nothing is downloaded until you run a check, and then only what that repo needs.
+- When you run a check, everything that needs the internet now happens first, under one "keep the internet on" step: the clone, the Lean version (`lake --version`), Lean packages (`lake resolve-deps`), Mathlib's cache and Rust crates (`cargo fetch`). Only after that does it say the internet can go off, and `cargo check` runs `--offline`.
 - A Lean build that fails without a `file:line` error now shows the job that failed and its output.
 - Solana on-chain programs (`no_std`) are built with `cargo build-sbf` when the Solana CLI is there, and shown as skipped when it is not, instead of failing `cargo check`.
 - A dependency that needs a newer Rust is reported as such, with `rustup update` offered (`--install` in the CLI).

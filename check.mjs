@@ -1,6 +1,6 @@
 // Brainblox code check: give it a GitHub link, it clones the repo and checks every Lean and Rust project in it
 // on your own computer. Lean projects are built with `lake build` (every proof is checked by Lean), Rust projects
-// with `cargo check`. Only the clone needs the internet. No dependencies: Node 20+, git, and Lean (elan) or Rust.
+// with `cargo check`. Nothing is downloaded until you run a check; then only what that repo needs (clone, Lean version, packages, crates), and the checking runs offline. No dependencies: Node 20+, git, and Lean (elan) or Rust.
 //
 //   node check.mjs https://github.com/owner/repo
 //
