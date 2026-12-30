@@ -4,9 +4,9 @@ Give it a GitHub link, and your own computer checks the code: every Lean 4 proof
 project by `cargo check`. Then the small AI that runs in [Brainblox](https://github.com/anontzi/brainblox) explains
 the errors in plain words. Only the downloads need the internet: the clone, and the first time a repo needs them, its Lean version, Lean packages and Rust crates. Nothing is downloaded until you run a check, and then only what that repo needs. Those downloads happen first, then the tool says the internet can go off, and the checking and the AI run offline.
 
-It is the engine behind the CHECK terminal in the Brainblox bunker, and it also runs on its own.
+It runs on its own today. It is built to be the engine behind a CHECK terminal in the Brainblox bunker, which is not in the live game yet.
 
-## In the game
+## In the game (planned, not in the live game yet)
 
 1. Run Brainblox on your computer: `curl -fsSL https://brainblox.world/play.sh | bash`
    (the web version cannot run Lean or cargo on your computer, so the terminal there only shows how to get this one).

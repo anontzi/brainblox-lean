@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-31
+
+- README: the CHECK terminal is not in the live game yet.
+
 ## 2026-12-26
 
 - Docs: say plainly that nothing is downloaded until you run a check, and then only what that repo needs.
